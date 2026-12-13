@@ -32,8 +32,10 @@ share of land in the hexagons depend on it, not the number of vehicles.
 
 ## What to check first
 
-- **The population of 1901-1981 was not read in the censuses themselves.** Only 1931 (1,003,868) was found a second
-  time, on another Wikipedia page that cites the census of 1951. It deserves the treatment given to the vehicle counts.
+- **The population of 1901-1981 was not read in the census volumes.** The five values of 1921-1961 are confirmed by
+  table 2.1 of a thesis, [Pineault, INRS, 2000](https://espace.inrs.ca/id/eprint/9/1/Pineault_Stephane_PhD_2000.pdf)
+  (« Île de Montréal (total) »). For 1981 the [City](https://ville.montreal.qc.ca/pls/portal/docs/PAGE/PES_PUBLICATIONS_FR/PUBLICATIONS/TABLEAUX_MONTREAL_BREF.PDF)
+  gives 1,760,122, two more than here. 1901, 1911, 1956 and 1966-1976 rest on Wikipedia alone.
 - **The population changes measure between 1981 and 1986.** The censuses are not corrected for undercoverage, the
   Institut's estimates are. For 1986, the Institut gives 1,819,591 and the Wikipedia column 1,752,361: the rise shown
   between 1981 and 1986 comes from the change of measure.

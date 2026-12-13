@@ -131,7 +131,8 @@ def main():
     # how much depends on the rates: the same totals, if every dwelling of a municipality counted the same
     isl = (parts == "island")[m]
     other = plain / np.bincount(m, plain, len(munis))[m] * N[m, -1]
-    moved = abs(other - veh[:, -1])[isl].sum() / 2 / veh[isl, -1].sum()
+    gap = pd.Series((other - veh[:, -1])[isl]).groupby([idx.q.to_numpy()[isl], idx.r.to_numpy()[isl]]).sum()
+    moved = gap.abs().sum() / 2 / veh[isl, -1].sum()
     print(f"with one rate for every dwelling, {moved:.1%} of the island's vehicles of 2025 would be in another hexagon")
 
     out = pd.DataFrame(veh.astype(np.float32), columns=[str(y) for y in YEARS])
