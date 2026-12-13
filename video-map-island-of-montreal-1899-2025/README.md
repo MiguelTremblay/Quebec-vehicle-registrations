@@ -28,13 +28,24 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 ## Reading the map
 
-- **The colour is an accumulation, not a count.** It adds up the vehicles of every year since 1899: one vehicle kept
-  for 10 years counts for 10. A dark hexagon has had many vehicles for a long time. Reasons in [`colour.py`](colour.py).
+- **The colour is an accumulation, not a count.** It adds up the vehicles of every year since 1899, per km² of land: one
+  vehicle kept for 10 years counts 10 times. A dark hexagon has had many vehicles for a long time; it may have fewer
+  today than a paler one, and it keeps darkening even while its count falls. Reasons in [`colour.py`](colour.py).
 - **The position is an illustration.** The counts stop at the municipality; inside it, vehicles are shared between the
   dwellings standing that year. Nothing here observes where a vehicle is.
 
+- **Only the year ends are data.** In between, the figures are interpolated. The line under them says whether the
+  year-end count is published or an estimate (as in the source table), and what the population rests on.
+
 ## Limits
 
+- The roll does not give the building type. « Single », « plex » and « apartment » are stand-ins deduced from the number
+  of dwellings and the physical link of the unit.
+- Before each municipality is rescaled to its 2024 count, the rates miss these counts by 8.9 % (median), and by -44.9 %
+  to +141.4 % at worst. The rescaling corrects the municipal totals, not the sharing inside a municipality.
+- That sharing depends on the rates: with one rate for every dwelling, 21 % of the island's vehicles of 2025 would be in
+  another hexagon.
+- Hexagons on the shore are divided by their land only, taken as at least a quarter of the hexagon.
 - Buildings demolished since are missing from the roll, so the old centre is too pale in the early decades.
 - The vehicles per dwelling are those of 2024, applied to every year, and the same for a building type everywhere in
   the municipality of Montréal.
