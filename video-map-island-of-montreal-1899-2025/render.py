@@ -4,6 +4,7 @@
   python render.py                     the whole video, in output/
   python render.py --clip 1971 1981    a short extract, to judge a change without rendering everything
   python render.py 1930 2025           still images
+Add --feed for the 4:5 version (1080 x 1350), made for the Facebook feed.
 
 The map, the counters and the curves run continuously: values are interpolated linearly between year ends. While the
 year Y is written, they go from the end of Y-1 to the end of Y, where they equal the published ones.
@@ -66,6 +67,30 @@ class Wide:
             counter(d, 50, 392, 50, 330, PEOPLE, *people)
             bold_then_plain(d, 50, 456, 28, *rate)
         d.text((50, 498), STATUS[counted], font=font(22), fill=INK2)
+
+
+class Feed:
+    """1080 x 1350 (4:5), for the Facebook feed on a phone: figures above the map, curves and legend below."""
+    name, size, map_box, mpp = "feed", (1080, 1350), (0, 266, 1080, 1116), 39.5
+    chart = (580, 1146, 1040, 1268)
+    legend, legend_width = (40, 1136), 490
+    tick_size, chart_size = 19, 22
+    preview = 2  # seconds of the last image shown first: the map of 1899 is empty, and a feed is scrolled fast
+
+    @staticmethod
+    def fixed(d):
+        d.text((40, 24), "Les véhicules sur l'île de Montréal", font=font(54, True), fill=INK)
+        d.text((40, 1312), "Répartition estimée selon les logements. OpenMobilityData MTL (SAAQ), MAMH, recensements, ISQ, "
+               "© OpenStreetMap", font=font(19), fill=INK2)
+
+    @staticmethod
+    def figures(d, year, vehicles, people, rate, counted):
+        d.text((34, 82), year, font=font(164, True), fill=INK)
+        counter(d, 450, 92, 60, 800, VEHICLES, *vehicles)
+        if people:
+            counter(d, 450, 154, 60, 800, PEOPLE, *people)
+            bold_then_plain(d, 450, 222, 30, *rate)
+        d.text((40, 1270), STATUS[counted], font=font(22), fill=INK2)
 
 
 def font(size, bold=False):
@@ -276,6 +301,9 @@ def encode(frames, size, path):
 def main():
     args = sys.argv[1:]
     layout = Wide
+    if "--feed" in args:
+        args.remove("--feed")
+        layout = Feed
     s = scene(layout)
     OUT.mkdir(exist_ok=True)
     first, last, name = 0, len(YEARS) - 1, f"island_1899-2025_{layout.name}.mp4"
@@ -289,6 +317,8 @@ def main():
 
     def frames():
         steps = (last - first) * PER_YEAR
+        if hasattr(layout, "preview"):
+            yield s.frame(last).tobytes(), layout.preview * FPS
         for k in range(steps + 1):
             yield s.frame(first + k / PER_YEAR).tobytes(), 1 if k < steps else 5 * FPS
     encode(frames(), layout.size, OUT / name)
