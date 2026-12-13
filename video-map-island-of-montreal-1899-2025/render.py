@@ -37,15 +37,14 @@ YEARS = np.arange(1899, 2026)
 NBSP = "\N{NO-BREAK SPACE}"
 
 VEHICLES, PEOPLE = "#c92a23", "#257de0"
-STATUS = {True: "Véhicules : compte publié", False: "Véhicules : valeur interpolée"}  # as in the source table
 INK, INK2, RULE, GRID = "#191919", "#5c5c5c", "#c2c2c2", "#e7e7e7"
-WATER, LAND, ISLAND, PAPER = "#cfdde6", "#eceae5", "#f8f7f4", "#ffffff"
+WATER, PAPER = "#cfdde6", "#ffffff"
 
 
 class Wide:
     """1920 x 1080: figures on the left, map on the right."""
     name, size, map_box, mpp = "wide", (1920, 1080), (620, 0, 1920, 1080), 34.5  # mpp: metres per pixel
-    chart = (50, 548, 560, 750)
+    chart = (50, 566, 560, 750)
     legend, legend_width = (50, 826), 510
     tick_size, chart_size = 20, 22
 
@@ -60,13 +59,14 @@ class Wide:
             d.text((50, 962 + 25 * k), line, font=font(20), fill=INK2)
 
     @staticmethod
-    def figures(d, year, vehicles, people, rate, counted):
+    def figures(d, year, vehicles, people, rate, status):
         d.text((46, 160), year, font=font(150, True), fill=INK)
         counter(d, 50, 334, 50, 330, VEHICLES, *vehicles)
         if people:
             counter(d, 50, 392, 50, 330, PEOPLE, *people)
             bold_then_plain(d, 50, 456, 28, *rate)
-        d.text((50, 498), STATUS[counted], font=font(22), fill=INK2)
+        for k, line in enumerate(status):
+            d.text((50, 494 + 25 * k), line, font=font(20), fill=INK2)
 
 
 class Feed:
@@ -84,13 +84,14 @@ class Feed:
                "© OpenStreetMap", font=font(19), fill=INK2)
 
     @staticmethod
-    def figures(d, year, vehicles, people, rate, counted):
+    def figures(d, year, vehicles, people, rate, status):
         d.text((34, 82), year, font=font(164, True), fill=INK)
         counter(d, 450, 92, 60, 800, VEHICLES, *vehicles)
         if people:
             counter(d, 450, 154, 60, 800, PEOPLE, *people)
             bold_then_plain(d, 450, 222, 30, *rate)
-        d.text((40, 1270), STATUS[counted], font=font(22), fill=INK2)
+        for k, line in enumerate(status):
+            d.text((40, 1260 + 24 * k), line, font=font(20), fill=INK2)
 
 
 def font(size, bold=False):
@@ -159,7 +160,7 @@ class Scene:
         on_land = self.mask(land)
         base = np.empty((h * SS, w * SS, 3), np.float32)
         base[:] = scale.rgb(WATER)
-        base[on_land], base[self.mask(island)] = scale.rgb(LAND), scale.rgb(ISLAND)
+        base[on_land], base[self.mask(island)] = scale.rgb(scale.LAND), scale.rgb(scale.ISLAND)
 
         hexes, density = scale.density()
         self.total = density.cumsum(axis=1)
@@ -223,8 +224,8 @@ class Scene:
                    anchor="la" if y == 1900 else "ma")
         x, y = self.layout.legend
         n = self.layout.legend_width
-        d.text((x, y), "Véhicules accumulés au km²", font=font(26, True), fill=INK)
-        d.text((x, y + 32), "1 véhicule pendant 10 ans compte pour 10", font=font(22), fill=INK2)
+        d.text((x, y), "Véhicules au km², additionnés depuis 1899", font=font(24, True), fill=INK)
+        d.text((x, y + 32), "Un véhicule gardé 10 ans compte 10 fois", font=font(22), fill=INK2)
         for k in range(n):
             d.line((x + k, y + 64, x + k, y + 88), fill=tuple(int(c) for c in scale.RAMP[k * (len(scale.RAMP) - 1) // (n - 1)]))
         for v in scale.TICKS:
@@ -251,6 +252,17 @@ class Scene:
         ink = ink.resize((x1 - x0, y1 - y0), Image.LANCZOS)
         im.paste(ink, (x0, y0), ink)
 
+    def status(self, i):
+        """What the two figures rest on. The status of the source table holds for the year END only."""
+        year = YEARS[i]
+        model = "model" in self.reg.island_status.iloc[i]
+        lines = [f"Véhicules, fin {year} : " + ("estimation, interpolée avant" if model else "compte publié, interpolé avant")]
+        if year > self.pop.index[0]:
+            lines.append("Population : " + ("interpolée entre les recensements" if year <= 1981 else
+                                            "interpolée, recensement 1981 à ISQ 1986" if year <= 1986 else
+                                            "estimations annuelles de l'ISQ"))
+        return lines
+
     def frame(self, t):
         """The image at the position t in time, in years after the end of 1899."""
         im = self.background.copy()
@@ -263,7 +275,7 @@ class Scene:
             rate = (nb(round(x)) if x >= 10 else f"{x:.1f}".replace(".", ","),
                     f" véhicule{'s' if x >= 2 else ''} par 1{NBSP}000 habitants")
         self.layout.figures(ImageDraw.Draw(im), str(YEARS[i]), (nb(round(v)), "véhicules" if v >= 1.5 else "véhicule"),
-                            people, rate, "model" not in self.reg.island_status.iloc[i])
+                            people, rate, self.status(i))
         self.draw_curves(im, t)
         im.paste(self.draw_map(t), self.layout.map_box[:2])
         return im
@@ -271,7 +283,9 @@ class Scene:
 
 def scene(layout):
     """Preparing the map takes over a minute: keep it as long as neither the programs nor the data change."""
-    parts = [HERE / "render.py", HERE / "colour.py", HERE / "model.py", HERE / "population_island.csv", CACHE / "hex_vehicles.parquet"]
+    parts = [HERE / "render.py", HERE / "colour.py", HERE / "model.py", HERE / "population_island.csv",
+             SRC / "region_values_by_year_1899-2025.csv", CACHE / "hex_vehicles.parquet", CACHE / "water.parquet",
+             CACHE / "dwellings.parquet"]
     key = hashlib.sha256(b"".join(p.read_bytes() for p in parts)).hexdigest()[:16]
     saved = CACHE / f"scene_{layout.name}_{key}.pickle"
     if saved.exists():
