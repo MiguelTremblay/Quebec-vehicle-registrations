@@ -5,8 +5,15 @@ The map must darken all the time. The number of vehicles cannot do that: it stal
 drops in 1959. So the colour shows the vehicles ACCUMULATED per km2 since 1899 (vehicle-years): each year adds that
 year's vehicles, and one vehicle kept for 10 years counts for 10. A sum of positive numbers can only grow.
 
-It is therefore NOT the number of vehicles present in the year: a dark hexagon has had many vehicles for a long time.
-The legend of the video says so.
+It is therefore NOT the number of vehicles present in the year, nor of different vehicles: a dark hexagon has had many
+vehicles for a long time, and may have fewer today than a paler one. The legend of the video says so.
+
+Within the year Y, the sum gains Y's year-end value at an even pace, so that it equals the sum of the published years
+at each year end. (It is not the integral of the counter shown, which moves between two year ends; the difference is at
+most half the change of one year.)
+
+Vehicles are divided by the LAND of the hexagon, not by its whole area. The share of land is taken as at least
+MIN_LAND: a few dwellings on a sliver of shore would otherwise give absurd densities.
 
 Run: python colour.py   prints the mean colour change per year and per period, for this scale and for the plain number.
 """
@@ -18,10 +25,14 @@ import pandas as pd
 HERE = Path(__file__).resolve().parent
 KM2 = 400.0 ** 2 * np.sqrt(3) / 2 / 1e6  # area of one hexagon
 
+MIN_LAND = 0.25
+
+# The grounds the hexagons appear on. The ramp starts darker than both, so a hexagon never gets lighter, even appearing.
+LAND, ISLAND = "#eceae5", "#f8f7f4"
 # Light to dark, yellow to near black. The hue moves too: a one-hue ramp hid the growth after 1985.
-STOPS = ["#fff6cf", "#fed976", "#fd9a3c", "#ef4a2b", "#c0134a", "#7a0f74", "#33105c", "#0c0724"]
+STOPS = ["#fbe7a6", "#fed976", "#fd9a3c", "#ef4a2b", "#c0134a", "#7a0f74", "#33105c", "#0c0724"]
 POWER, UPPER = 1 / 3, 500_000.0  # with a cube root the pace varies 2.3-fold between periods (number of the year: 8-fold)
-TICKS = (0, 2_000, 20_000, 100_000, 200_000, 500_000)
+TICKS = (0, 2_000, 20_000, 100_000, 500_000)
 FADE = (10.0, 50.0)  # vehicle-years per km2 between which a hexagon appears
 
 
@@ -62,12 +73,23 @@ def opacity(v):
 
 
 def density():
-    """Hexagons (q, r) and their vehicles per km2, one column per year from 1899."""
+    """Hexagons (q, r) and their vehicles per km2 of land, one column per year from 1899."""
     h = pd.read_parquet(HERE / "cache/hex_vehicles.parquet")
-    return h[["q", "r"]], h.drop(columns=["q", "r"]).to_numpy(float) / KM2
+    return h[["q", "r"]], (h.drop(columns=["q", "r", "land"]).to_numpy(float)
+                            / (KM2 * h.land.clip(lower=MIN_LAND).to_numpy()[:, None]))
+
+
+def check_never_lighter():
+    v = np.concatenate([np.linspace(0, 100, 2001), np.geomspace(100, UPPER, 2000)])
+    for ground in (LAND, ISLAND):
+        a = opacity(v)[:, None]
+        light = oklab(rgb(ground) * (1 - a) + colour(v) * a)[:, 0]
+        assert (np.diff(light) < 1e-6).all(), ground
+    print("a hexagon never gets lighter, on either ground: checked")
 
 
 def main():
+    check_never_lighter()
     _, d = density()
     d = d[d[:, -1] > 200]
     total = d.cumsum(axis=1)

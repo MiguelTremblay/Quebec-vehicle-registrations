@@ -4,7 +4,9 @@
 The totals (island, Laval, ring) are those of region_values_by_year_1899-2025.csv, unchanged. Only their
 spread on the map is modelled here:
   - a dwelling counts from its year of construction on;
-  - vehicles per dwelling depend on the building type (rates fitted on the 82 municipalities' 2024 counts);
+  - vehicles per dwelling depend on the building type (rates fitted on the 82 municipalities' 2024 counts). The roll
+    gives no building type: « single », « plex » and « apartment » are stand-ins, deduced from the number of dwellings
+    of the unit (rl0311a) and its physical link (rl0309a; 5 = integrated, read as a condominium);
   - every year, the part's total is shared between its municipalities in proportion to their dwellings standing that
     year x their 2024 ratio. The yearly municipal counts of 2011-2023 are not followed: company fleets registered at
     a head office make them jump (Mont-Royal: 33,991 in 2022, 14,892 in 2023) and the map would flash for no reason.
@@ -14,13 +16,16 @@ conversions (a 1910 factory turned into 80 condos counts as 80 dwellings from 19
 districts of the municipality of Montreal other than their building types. The position is an illustration, as in the
 videos of one dot per vehicle.
 
-Reads cache/dwellings.parquet. Writes cache/hex_vehicles.parquet (hexagon q, r and one column per year).
+Reads cache/dwellings.parquet. Writes cache/hex_vehicles.parquet (hexagon q, r, the share of it that is
+land, and one column per year).
 Run: python model.py
 """
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
+import shapely
 from scipy.optimize import nnls
 
 HERE = Path(__file__).resolve().parent
@@ -45,6 +50,26 @@ def hex_id(x, y):
     rx = np.where(a, -ry - rz, rx)
     rz = np.where(b, -rx - ry, rz)
     return rx.astype(int), rz.astype(int)
+
+
+def land_share(q, r):
+    """Share of each hexagon outside the water bodies, by sampling it every 33 m or so."""
+    s = HEX / np.sqrt(3)
+    x, y = np.sqrt(3) * s * (q + r / 2), 1.5 * s * r
+    step = (np.arange(14) + .5) / 14 * 2 - 1
+    gx, gy = (g.ravel() * s for g in np.meshgrid(step, step))
+    px, py, owner = (x[:, None] + gx).ravel(), (y[:, None] + gy).ravel(), np.repeat(np.arange(len(q)), len(gx))
+    hq, hr = hex_id(px, py)
+    inside = (hq == q[owner]) & (hr == r[owner])
+    px, py, owner = px[inside], py[inside], owner[inside]
+    wet = np.zeros(len(px), bool)
+    for p in gpd.read_parquet(CACHE / "water.parquet").geometry.values:
+        x0, y0, x1, y1 = p.bounds
+        near = np.flatnonzero((px > x0) & (px < x1) & (py > y0) & (py < y1) & ~wet)
+        if len(near):
+            shapely.prepare(p)
+            wet[near] = shapely.contains_xy(p, px[near], py[near])
+    return 1 - np.bincount(owner, wet, len(q)) / np.bincount(owner, minlength=len(q))
 
 
 def main():
@@ -74,7 +99,8 @@ def main():
     rate, _ = nnls(A * w[:, None], b * w)
     fit = A @ rate
     print("vehicles per dwelling:", dict(zip(TYPES, rate.round(2))))
-    print(f"fit before rescaling: median absolute error {np.median(abs(fit[b > 0] / b[b > 0] - 1)):.1%}")
+    e = fit[b > 0] / b[b > 0] - 1
+    print(f"fit before rescaling to each 2024 count: median absolute error {np.median(abs(e)):.1%}, from {e.min():+.1%} to {e.max():+.1%}")
     u["w"] = u.dwellings * u.type.map(dict(zip(TYPES, rate)))
 
     u["q"], u["r"] = hex_id(u.x.to_numpy(), u.y.to_numpy())
@@ -85,6 +111,7 @@ def main():
     add = np.zeros((len(idx), len(YEARS)))
     np.add.at(add, (key, u.t.to_numpy()), u.w.to_numpy())
     stand = add.cumsum(axis=1)
+    plain = np.bincount(key, u.dwellings, len(idx))  # for the sensitivity test below
 
     m = idx.m.to_numpy()
     W = np.zeros((len(munis), len(YEARS)))
@@ -101,8 +128,16 @@ def main():
     print(f"largest gap with the published yearly totals: {err:.6f} vehicle")
     assert err < 0.01
 
+    # how much depends on the rates: the same totals, if every dwelling of a municipality counted the same
+    isl = (parts == "island")[m]
+    other = plain / np.bincount(m, plain, len(munis))[m] * N[m, -1]
+    moved = abs(other - veh[:, -1])[isl].sum() / 2 / veh[isl, -1].sum()
+    print(f"with one rate for every dwelling, {moved:.1%} of the island's vehicles of 2025 would be in another hexagon")
+
     out = pd.DataFrame(veh.astype(np.float32), columns=[str(y) for y in YEARS])
     out = pd.concat([idx[["q", "r"]], out], axis=1).groupby(["q", "r"]).sum().reset_index()
+    out.insert(2, "land", land_share(out.q.to_numpy(), out.r.to_numpy()))
+    print(f"hexagons with water: {(out.land < .95).sum()} of {len(out)}; more water than land: {(out.land < .5).sum()}")
     out.to_parquet(CACHE / "hex_vehicles.parquet")
     area = HEX ** 2 * np.sqrt(3) / 2 / 1e6
     for y in ("1926", "1960", "1990", "2025"):
