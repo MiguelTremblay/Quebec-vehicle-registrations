@@ -9,7 +9,7 @@ The yearly totals are the same, read from that folder and never modified. What c
 | Frame | the 82 municipalities | centred on the island |
 | Colour | fuel, from 2011 | vehicles accumulated per km² since 1899 |
 | Motion | one step a year | continuous |
-| Added | | the island's population, and vehicles per 1,000 residents |
+| Added | | the island's population, and vehicles per 1,000 residents, each with its curve |
 
 The text in the video is in French.
 
@@ -34,6 +34,10 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 - **The position is an illustration.** The counts stop at the municipality; inside it, vehicles are shared between the
   dwellings standing that year. Nothing here observes where a vehicle is.
 
+- **The rate has its own chart**, under the counts and on the same time axis, rather than a second scale. It divides
+  two interpolated figures. Between the censuses of 1901-1981 the population is a straight line; another plausible
+  curve moves the rate by 2 per 1,000 at most. The change of source in 1986 weighs more: 405 with the Institut's
+  estimate, 421 with the census.
 - **Only the year ends are data.** In between, the figures are interpolated. The line under them says whether the
   year-end count is published or an estimate (as in the source table), and what the population rests on.
 

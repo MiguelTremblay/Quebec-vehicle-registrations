@@ -44,9 +44,10 @@ WATER, PAPER = "#cfdde6", "#ffffff"
 class Wide:
     """1920 x 1080: figures on the left, map on the right."""
     name, size, map_box, mpp = "wide", (1920, 1080), (620, 0, 1920, 1080), 34.5  # mpp: metres per pixel
-    chart = (50, 566, 560, 750)
-    legend, legend_width = (50, 826), 510
+    charts = ((50, 566, 560, 676), (50, 714, 560, 790))
+    legend, legend_width = (50, 846), 510
     tick_size, chart_size = 20, 22
+    dot = 10, 7  # radius of the white ring, then of the point
 
     @staticmethod
     def fixed(d):
@@ -56,7 +57,7 @@ class Wide:
                                   "des logements, pas une position observée. Population :",
                                   "recensements, puis ISQ. Données : OpenMobilityData MTL",
                                   "(SAAQ), rôle foncier MAMH, © OpenStreetMap.")):
-            d.text((50, 962 + 25 * k), line, font=font(20), fill=INK2)
+            d.text((50, 976 + 25 * k), line, font=font(20), fill=INK2)
 
     @staticmethod
     def figures(d, year, vehicles, people, rate, status):
@@ -64,17 +65,19 @@ class Wide:
         counter(d, 50, 334, 50, 330, VEHICLES, *vehicles)
         if people:
             counter(d, 50, 392, 50, 330, PEOPLE, *people)
-            bold_then_plain(d, 50, 456, 28, *rate)
+            d.rounded_rectangle((50, 461, 60, 484), 3, fill=INK)
+            bold_then_plain(d, 76, 456, 28, *rate)
         for k, line in enumerate(status):
             d.text((50, 494 + 25 * k), line, font=font(20), fill=INK2)
 
 
 class Feed:
     """1080 x 1350 (4:5), for the Facebook feed on a phone: figures above the map, curves and legend below."""
-    name, size, map_box, mpp = "feed", (1080, 1350), (0, 266, 1080, 1116), 39.5
-    chart = (580, 1146, 1040, 1268)
-    legend, legend_width = (40, 1136), 490
+    name, size, map_box, mpp = "feed", (1080, 1350), (0, 266, 1080, 1050), 42.8
+    charts = ((580, 1082, 1040, 1158), (580, 1198, 1040, 1268))
+    legend, legend_width = (40, 1072), 490
     tick_size, chart_size = 19, 22
+    dot = 8, 5.5  # smaller than in 16:9: the charts are low, and the points of 1901 would hide each other
     preview = 2  # seconds of the last image shown first: the map of 1899 is empty, and a feed is scrolled fast
 
     @staticmethod
@@ -89,9 +92,10 @@ class Feed:
         counter(d, 450, 92, 60, 800, VEHICLES, *vehicles)
         if people:
             counter(d, 450, 154, 60, 800, PEOPLE, *people)
-            bold_then_plain(d, 450, 222, 30, *rate)
+            d.rounded_rectangle((450, 227, 460, 251), 3, fill=INK)
+            bold_then_plain(d, 476, 222, 30, *rate)
         for k, line in enumerate(status):
-            d.text((40, 1260 + 24 * k), line, font=font(20), fill=INK2)
+            d.text((40, 1218 + 24 * k), line, font=font(20), fill=INK2)
 
 
 def font(size, bold=False):
@@ -203,24 +207,33 @@ class Scene:
     def people(self, t):
         return float(np.interp(t + YEARS[0], self.pop.index, self.pop))
 
-    def chart_xy(self, t, series):
-        """Both curves are counts, so they share one axis."""
-        x0, top, x1, bottom = self.layout.chart
-        return x0 + (x1 - x0) * t / (len(YEARS) - 1), bottom - (bottom - top) * series(t) / 2.2e6
+    def rate(self, t):
+        return 1000 * self.vehicles(t) / self.people(t)
+
+    # Vehicles and residents are counts and share one axis; the rate, of another unit, gets its own chart (no second
+    # axis). Each chart: (axis top, grid lines and their labels, curves).
+    def charts(self):
+        return ((2.2e6, ((1e6, f"1{NBSP}million"), (2e6, f"2{NBSP}millions")), ((self.vehicles, VEHICLES), (self.people, PEOPLE))),
+                (600, ((250, "250"), (500, f"500 véhicules par 1{NBSP}000 habitants")), ((self.rate, INK),)))
+
+    def chart_xy(self, t, series, box, top_value):
+        x0, top, x1, bottom = box
+        return x0 + (x1 - x0) * t / (len(YEARS) - 1), bottom - (bottom - top) * series(t) / top_value
 
     def draw_background(self):
         im = Image.new("RGB", self.layout.size, PAPER)
         d = ImageDraw.Draw(im)
         self.layout.fixed(d)
-        x0, top, x1, bottom = self.layout.chart
         small = font(self.layout.chart_size)
-        for v, label in ((1e6, f"1{NBSP}million"), (2e6, f"2{NBSP}millions")):
-            y = bottom - (bottom - top) * v / 2.2e6
-            d.line((x0, y, x1, y), fill=GRID, width=2)
-            d.text((x0, y - 5), label, font=small, fill=INK2, anchor="ls")
-        d.line((x0, bottom, x1, bottom), fill=RULE, width=2)
-        for y in (1900, 1950, 2000):
-            d.text((self.chart_xy(y - YEARS[0], lambda t: 0)[0], bottom + 8), str(y), font=small, fill=INK2,
+        for box, (top_value, grid, _) in zip(self.layout.charts, self.charts()):
+            x0, top, x1, bottom = box
+            for v, label in grid:
+                y = bottom - (bottom - top) * v / top_value
+                d.line((x0, y, x1, y), fill=GRID, width=2)
+                d.text((x0, y - 5), label, font=small, fill=INK2, anchor="ls")
+            d.line((x0, bottom, x1, bottom), fill=RULE, width=2)
+        for y in (1900, 1950, 2000):  # one time axis, under the last chart
+            d.text((self.chart_xy(y - YEARS[0], lambda t: 0, box, 1)[0], bottom + 8), str(y), font=small, fill=INK2,
                    anchor="la" if y == 1900 else "ma")
         x, y = self.layout.legend
         n = self.layout.legend_width
@@ -237,20 +250,23 @@ class Scene:
     def draw_curves(self, im, t):
         # drawn four times larger, then reduced, so that the tips glide instead of stepping by whole pixels
         k = 4
-        x0, y0, x1, y1 = (a + b for a, b in zip(self.layout.chart, (-12, -12, 12, 12)))
-        ink = Image.new("RGBA", ((x1 - x0) * k, (y1 - y0) * k), (255, 255, 255, 0))
-        d = ImageDraw.Draw(ink)
-        for series, colour, start in ((self.vehicles, VEHICLES, 0), (self.people, PEOPLE, self.pop.index[0] - YEARS[0])):
-            if t < start:
-                continue
-            pts = [self.chart_xy(j, series) for j in [*range(start, int(t) + 1), t]]
-            pts = [((x - x0) * k, (y - y0) * k) for x, y in pts]
-            d.line(pts, fill=colour, width=4 * k, joint="curve")
-            x, y = pts[-1]
-            for radius, fill in ((10 * k, PAPER), (7 * k, colour)):
-                d.ellipse((x - radius, y - radius, x + radius, y + radius), fill=fill)
-        ink = ink.resize((x1 - x0, y1 - y0), Image.LANCZOS)
-        im.paste(ink, (x0, y0), ink)
+        born = self.pop.index[0] - YEARS[0]  # no population before the census of 1901
+        for box, (top_value, _, curves) in zip(self.layout.charts, self.charts()):
+            x0, y0, x1, y1 = (a + b for a, b in zip(box, (-12, -12, 12, 12)))
+            ink = Image.new("RGBA", ((x1 - x0) * k, (y1 - y0) * k), (255, 255, 255, 0))
+            d = ImageDraw.Draw(ink)
+            for series, colour in curves:
+                start = 0 if series == self.vehicles else born
+                if t < start:
+                    continue
+                pts = [self.chart_xy(j, series, box, top_value) for j in [*range(start, int(t) + 1), t]]
+                pts = [((x - x0) * k, (y - y0) * k) for x, y in pts]
+                d.line(pts, fill=colour, width=4 * k, joint="curve")
+                x, y = pts[-1]
+                for radius, fill in zip((r * k for r in self.layout.dot), (PAPER, colour)):
+                    d.ellipse((x - radius, y - radius, x + radius, y + radius), fill=fill)
+            ink = ink.resize((x1 - x0, y1 - y0), Image.LANCZOS)
+            im.paste(ink, (x0, y0), ink)
 
     def status(self, i):
         """What the two figures rest on. The status of the source table holds for the year END only."""
